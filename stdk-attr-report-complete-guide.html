@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STDK 属性上报完整指南：三种写法、底层链路与故障排查</title>
+<style>
+:root{
+  --bg:#f6f8fa; --panel:#ffffff; --ink:#1f2328; --ink-2:#59636e; --ink-3:#818b98;
+  --line:#d8dee4; --line-2:#eaeef2;
+  --accent:#0969da; --accent-bg:#ddf4ff;
+  --accent-2:#8250df; --accent-2-bg:#fbefff;
+  --danger:#cf222e; --danger-bg:#fff0ee;
+  --warn:#9a6700; --warn-bg:#fff8c5;
+  --ok:#1a7f37; --ok-bg:#dafbe1;
+  --code-bg:#f6f8fa;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",Helvetica,Arial,sans-serif;
+  font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased;
+}
+.layout{display:flex;max-width:1480px;margin:0 auto}
+.sidebar{
+  width:284px;flex:0 0 284px;position:sticky;top:0;height:100vh;
+  overflow-y:auto;padding:26px 16px 60px 22px;
+  border-right:1px solid var(--line);background:var(--bg);
+}
+.sidebar h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin:0 0 12px;font-weight:600}
+.sidebar nav a{
+  display:block;padding:5px 10px;margin:1px 0;color:var(--ink-2);text-decoration:none;font-size:13.5px;
+  border-radius:6px;border-left:2px solid transparent;transition:background .12s,color .12s,border-color .12s;
+}
+.sidebar nav a:hover{background:#eef1f4;color:var(--ink)}
+.sidebar nav a.active{background:var(--accent-bg);color:var(--accent);border-left-color:var(--accent);font-weight:500}
+.sidebar nav a.sub{padding-left:24px;font-size:12.8px;color:var(--ink-3)}
+.sidebar nav a.sub.active{color:var(--accent);background:var(--accent-bg)}
+.sidebar .meta{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3);line-height:1.9}
+.sidebar .meta b{color:var(--ink-2);font-weight:600}
+
+main{flex:1;min-width:0;padding:0 0 100px}
+.wrap{max-width:960px;margin:0 auto;padding:0 40px}
+
+header.hero{padding:56px 0 34px;border-bottom:1px solid var(--line);margin-bottom:36px}
+.kicker{
+  display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--accent);background:var(--accent-bg);
+  border:1px solid #b6d8ff;border-radius:20px;padding:4px 12px;margin-bottom:16px;
+}
+h1{font-size:32px;line-height:1.32;margin:0 0 14px;font-weight:700;letter-spacing:-.01em}
+.subtitle{font-size:16px;color:var(--ink-2);margin:0 0 20px;max-width:740px}
+.herometa{display:flex;flex-wrap:wrap;gap:20px;font-size:12.5px;color:var(--ink-3)}
+.herometa b{color:var(--ink-2);font-weight:600}
+.herometa code{font-size:12px}
+
+h2.sec{font-size:23px;margin:52px 0 8px;font-weight:680;padding-top:14px;scroll-margin-top:20px}
+h2.sec .num{
+  display:inline-block;font-family:var(--mono);font-size:13px;color:var(--accent);
+  background:var(--accent-bg);border-radius:5px;padding:1px 7px;margin-right:9px;vertical-align:3px;font-weight:600;
+}
+h3.sub{font-size:17px;margin:34px 0 8px;font-weight:640;scroll-margin-top:20px}
+h4{font-size:14.5px;margin:22px 0 6px;font-weight:640;color:var(--ink)}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:24px}
+li{margin:5px 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+hr{border:0;border-top:1px solid var(--line);margin:36px 0}
+
+code{
+  font-family:var(--mono);font-size:.875em;background:#eff2f5;color:#0a3069;
+  padding:2px 5px;border-radius:4px;white-space:nowrap;
+}
+pre{
+  background:var(--code-bg);border:1px solid var(--line);border-radius:8px;
+  padding:16px 18px;overflow-x:auto;margin:14px 0;font-size:13px;line-height:1.7;
+}
+pre code{background:none;color:var(--ink);padding:0;white-space:pre;font-size:inherit}
+pre::-webkit-scrollbar{height:8px}
+pre::-webkit-scrollbar-thumb{background:#c9d1d9;border-radius:4px}
+.c-key{color:#cf222e}
+.c-str{color:#0a3069}
+.c-cmt{color:#6e7781;font-style:italic}
+.c-fn{color:#8250df}
+.c-num{color:#0550ae}
+.c-pre{color:#116329}
+
+.tldr{
+  background:linear-gradient(180deg,#ffffff 0%,#fbfdff 100%);
+  border:1px solid #b6d8ff;border-left:4px solid var(--accent);
+  border-radius:10px;padding:20px 24px;margin:22px 0;
+}
+.tldr h3{margin:0 0 12px;font-size:15px;font-weight:660;color:var(--accent)}
+.tldr ul{margin:0;padding-left:22px}
+.tldr li{margin:7px 0}
+.tldr .big{font-size:16px;font-weight:600;color:var(--ink);display:block;margin-bottom:10px;line-height:1.6}
+
+.callout{border-radius:8px;padding:14px 18px;margin:16px 0;font-size:14px;border:1px solid}
+.callout .ttl{font-weight:660;font-size:13px;letter-spacing:.02em;margin-bottom:5px;display:flex;align-items:center;gap:7px}
+.callout p:last-child{margin-bottom:0}
+.callout p:first-child{margin-top:0}
+.callout.info{background:var(--accent-bg);border-color:#b6d8ff;color:#0a3069}
+.callout.info .ttl{color:var(--accent)}
+.callout.ok{background:var(--ok-bg);border-color:#a7e3b8;color:#0f5323}
+.callout.ok .ttl{color:var(--ok)}
+.callout.warn{background:var(--warn-bg);border-color:#f0d999;color:#6b4c00}
+.callout.warn .ttl{color:var(--warn)}
+.callout.danger{background:var(--danger-bg);border-color:#ffc9c4;color:#8b1a22}
+.callout.danger .ttl{color:var(--danger)}
+.callout.mute{background:#f0f3f6;border-color:var(--line);color:var(--ink-2)}
+.callout.mute .ttl{color:var(--ink-2)}
+
+.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{
+  background:#f0f3f6;text-align:left;padding:10px 14px;font-weight:640;font-size:12.5px;
+  color:var(--ink-2);border-bottom:1px solid var(--line);white-space:nowrap;letter-spacing:.01em;
+}
+td{padding:9px 14px;border-bottom:1px solid var(--line-2);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#fafbfc}
+td code,th code{font-size:12px}
+.tight td,.tight th{padding:7px 11px}
+
+.b{display:inline-block;font-size:11px;font-weight:640;padding:1px 7px;border-radius:11px;line-height:1.6;white-space:nowrap;letter-spacing:.01em}
+.b-yes{background:var(--ok-bg);color:var(--ok);border:1px solid #a7e3b8}
+.b-no{background:#f0f3f6;color:var(--ink-3);border:1px solid var(--line)}
+.b-req{background:var(--danger-bg);color:var(--danger);border:1px solid #ffc9c4}
+.b-opt{background:var(--warn-bg);color:var(--warn);border:1px solid #f0d999}
+.b-info{background:var(--accent-bg);color:var(--accent);border:1px solid #b6d8ff}
+.b-pp{background:var(--accent-2-bg);color:var(--accent-2);border:1px solid #e8d5ff}
+
+.chain{counter-reset:step;margin:20px 0}
+.chain .node{position:relative;padding:0 0 6px 46px;margin-bottom:2px}
+.chain .node::before{
+  counter-increment:step;content:counter(step);position:absolute;left:0;top:1px;
+  width:26px;height:26px;border-radius:50%;background:var(--panel);border:2px solid var(--accent);
+  color:var(--accent);font-family:var(--mono);font-size:12px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+}
+.chain .node:not(:last-child)::after{
+  content:"";position:absolute;left:12px;top:28px;bottom:-6px;width:2px;
+  background:linear-gradient(180deg,var(--accent) 0%,#cfe4fb 100%);opacity:.5;
+}
+.chain .node .hd{font-weight:640;font-size:14.5px;margin-bottom:2px}
+.chain .node .loc{font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:4px}
+.chain .node .desc{font-size:13.5px;color:var(--ink-2)}
+.chain .node .desc code{font-size:12.5px}
+
+.kv{margin:14px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.kv .row{display:flex;border-bottom:1px solid var(--line-2)}
+.kv .row:last-child{border-bottom:0}
+.kv .k{flex:0 0 200px;padding:9px 16px;background:#fafbfc;font-size:13px;font-weight:600;color:var(--ink-2);border-right:1px solid var(--line-2)}
+.kv .v{flex:1;padding:9px 16px;font-size:13.5px;min-width:0}
+.kv .v code{font-size:12.5px}
+
+.diagram{margin:22px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+
+.small{font-size:12.5px;color:var(--ink-3)}
+.mb0{margin-bottom:0}
+.footer{margin-top:70px;padding-top:24px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-3)}
+
+/* tabs for code variants */
+.tabs{display:flex;gap:6px;margin:18px 0 0;border-bottom:1px solid var(--line);padding-bottom:0}
+.tabs button{
+  background:none;border:0;border-bottom:2px solid transparent;
+  padding:8px 14px;font-size:13.5px;color:var(--ink-2);cursor:pointer;
+  font-family:inherit;font-weight:500;margin-bottom:-1px;
+}
+.tabs button:hover{color:var(--ink)}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.tabpane{display:none}
+.tabpane.on{display:block}
+.tabpane pre{margin-top:0;border-top-left-radius:0;border-top-right-radius:0;border-top:0}
+
+@media (max-width:1080px){
+  .sidebar{display:none}
+  .wrap{padding:0 22px}
+  h1{font-size:25px}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside class="sidebar">
+  <h2>目录</h2>
+  <nav id="toc">
+    <a href="#tldr">结论先行</a>
+    <a href="#arch">1 · 三层结构总览</a>
+    <a href="#handle">2 · 前置：handle 从哪来</a>
+    <a href="#macro">3 · 写法 A：V1 宏</a>
+    <a href="#macro-table">3.1 五个宏全表</a>
+    <a href="#macro-missing">3.2 没有 INTEGER 宏</a>
+    <a href="#batch">4 · 写法 B：多属性合并</a>
+    <a href="#v2">5 · 写法 C：V2 扁平 API</a>
+    <a href="#chain">6 · 底层链路逐层拆</a>
+    <a href="#payload">7 · 报文结构逐字段</a>
+    <a href="#ret">8 · 返回值三重语义</a>
+    <a href="#dedup">9 · 去重状态机</a>
+    <a href="#opts">10 · 五个可选参数</a>
+    <a href="#topic">11 · topic / QoS / CBOR</a>
+    <a href="#child">12 · 子设备路径</a>
+    <a href="#debug">13 · 故障排查</a>
+    <a href="#best">14 · 最佳实践清单</a>
+  </nav>
+  <div class="meta">
+    <b>STDK</b> v2.4.2<br>
+    <b>仓库</b> st-device-sdk-c-ref<br>
+    <b>commit</b> aeb7e050<br>
+    <b>整理</b> 2026-12-02
+  </div>
+</aside>
+
+<main>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker">Capability Attribute Report · 源码级</div>
+  <h1>STDK 属性上报完整指南<br>三种写法、七层链路与故障排查</h1>
+  <p class="subtitle">
+    从 <code>ST_CAP_SEND_ATTR_STRING</code> 这一行宏开始，一路拆到 MQTT 的 topic 和 payload。
+    覆盖 V1 宏、V1 分步、V2 扁平三套 API，五种数据类型，返回值的三重语义，
+    以及去重状态机什么时候会静默吞掉你的数据。
+  </p>
+  <div class="herometa">
+    <span><b>核心文件</b> <code>iot_capability.c</code> · <code>st_dev.h</code></span>
+    <span><b>参考文档</b> <code>doc/Capability_Attribute_Update.md</code></span>
+    <span><b>验证工程</b> <code>apps/esp32/light_example</code></span>
+  </div>
+</header>
+
+<!-- ===== TLDR ===== -->
+<section id="tldr">
+<div class="tldr">
+  <h3>结论先行</h3>
+  <span class="big">一行宏能发出去，但<strong>返回值 0 不是错误</strong>，<strong>报文里没有 request_id</strong>，<strong>INTEGER 类型没有宏</strong>。</span>
+  <ul>
+    <li><b>三套 API，底层同一条路</b>：V1 宏（最常用）、V1 分步（多属性合并成一条报文）、V2 扁平（不需要 handle，但没有去重）。三者最终都拼成 <code>{"deviceEvents":[...]}</code> 走 QoS1 publish。</li>
+    <li><b>只有 5 个宏</b>：STRING / NUMBER / BOOLEAN / STRINGS_ARRAY / OBJECT。想发 <code>IOT_CAP_VAL_TYPE_INTEGER</code> 必须手写 <code>st_cap_create_attr()</code>。</li>
+    <li><b>返回值有三种</b>：<code>&gt;0</code> 成功（值是 MQTT 层的 chunk id，<b>不是递增序号</b>）；<code>0</code> 表示开了 ATTR_CACHE 且全部属性值与上次成功上报的相同，一个字节都没发；<code>&lt;0</code> 才是失败。</li>
+    <li><b>去重只对 SYNCED 生效</b>：值发布出去但还没收到 ACK 时状态是 UPDATING，此时连发两次同样的值，两次都会真的发出去。</li>
+    <li><b>深拷贝保护</b>：<code>value / unit / data</code> 在 <code>_iot_cap_create_attr()</code> 里全部 <code>strdup</code>，传栈上临时 buffer 是安全的；但 <code>st_cap_free_attr()</code> 必须调用，否则五块内存全泄漏。</li>
+  </ul>
+</div>
+</section>
+
+<!-- ===== 1 ===== -->
+<h2 class="sec" id="arch"><span class="num">01</span>三层结构总览</h2>
+
+<p>
+  STDK 的例程（<code>apps/esp32/*/main/caps_*.c</code>）在官方 API 之上又包了一层，
+  所以实际代码里看到的调用关系和头文件里的 API 清单不完全对应。
+</p>
+
+<div class="diagram">
+<svg viewBox="0 0 880 340" width="100%" style="max-width:880px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="a1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#6e7781"/>
+    </marker>
+  </defs>
+
+  <!-- layer 1 -->
+  <rect x="40" y="24" width="800" height="66" rx="8" fill="#f6f8fa" stroke="#d8dee4"/>
+  <text x="58" y="46" font-size="11" font-weight="700" fill="#818b98" font-family="ui-monospace">第 1 层 · 你的应用逻辑</text>
+  <text x="58" y="68" font-size="12.5" fill="#1f2328" font-family="system-ui">main.c 的 cmd 回调 / 按键处理 / 定时器 → 决定「什么时候报」</text>
+  <text x="58" y="83" font-size="11" fill="#59636e" font-family="ui-monospace">caps_switch_cmd_cb() · button_event() · app_main_task()</text>
+
+  <!-- arrow -->
+  <path d="M440 90 L440 112" stroke="#6e7781" stroke-width="1.6" marker-end="url(#a1)"/>
+
+  <!-- layer 2 -->
+  <rect x="40" y="116" width="800" height="78" rx="8" fill="#fbefff" stroke="#e8d5ff"/>
+  <text x="58" y="138" font-size="11" font-weight="700" fill="#8250df" font-family="ui-monospace">第 2 层 · caps_*.c 封装（例程自带，非 STDK 的一部分）</text>
+  <text x="58" y="160" font-size="12.5" fill="#1f2328" font-family="system-ui">caps_switch_data_t 保存状态值，attr_switch_send() 负责调 STDK API</text>
+  <text x="58" y="180" font-size="11" fill="#8250df" font-family="ui-monospace">set_switch_value(strdup) → attr_switch_send() → ST_CAP_SEND_ATTR_STRING()</text>
+
+  <!-- arrow -->
+  <path d="M440 194 L440 216" stroke="#6e7781" stroke-width="1.6" marker-end="url(#a1)"/>
+
+  <!-- layer 3 -->
+  <rect x="40" y="220" width="800" height="96" rx="8" fill="#ddf4ff" stroke="#b6d8ff"/>
+  <text x="58" y="242" font-size="11" font-weight="700" fill="#0969da" font-family="ui-monospace">第 3 层 · STDK 公共 API（st_dev.h）</text>
+  <text x="58" y="264" font-size="12.5" fill="#1f2328" font-family="system-ui">create → send → free，三件套；或直接用宏一步到位</text>
+  <text x="58" y="284" font-size="11" fill="#0969da" font-family="ui-monospace">st_cap_create_attr() → st_cap_send_attr() → st_cap_free_attr()</text>
+  <text x="58" y="303" font-size="11" fill="#59636e" font-family="ui-monospace">iot_capability.c:167 / 710 / 230</text>
+
+  <!-- bottom chain -->
+  <path d="M440 316 L440 332" stroke="#6e7781" stroke-width="1.6" marker-end="url(#a1)"/>
+  <text x="452" y="336" font-size="11" fill="#59636e" font-family="system-ui">→ iot_mqtt_publish_async() → QoS1 → /v1/deviceEvents/{deviceId}</text>
+</svg>
+</div>
+
+<p>
+  <b>关键认知</b>：<code>caps_*.c</code> 不是 STDK 库的一部分，是例程作者手写的包装。
+  它做的事就三件 —— 存值（<code>set_xxx_value</code>）、拼参数（<code>attr_xxx_send</code>）、发（宏）。
+  你完全可以跳掉这一层，直接调 STDK API。
+</p>
+
+<!-- ===== 2 ===== -->
+<h2 class="sec" id="handle"><span class="num">02</span>前置：<code>cap_handle</code> 从哪来</h2>
+
+<p>所有 V1 API 的第一个参数都是 <code>IOT_CAP_HANDLE *</code>。它由 <code>st_cap_handle_init()</code> 创建：</p>
+
+<pre><code><span class="c-cmt">/* iot_capability.c:298 */</span>
+IOT_CAP_HANDLE *<span class="c-fn">st_cap_handle_init</span>(IOT_CTX *iot_ctx, <span class="c-key">const char</span> *component,
+                               <span class="c-key">const char</span> *capability,
+                               st_cap_init_cb init_cb, <span class="c-key">void</span> *init_usr_data)
+{
+    new_list = _iot_cap_create_new_cap_handle(ctx, component, capability, init_cb, init_usr_data);
+    ...
+    new_list-&gt;next = ctx-&gt;cap_handle_list;      <span class="c-cmt">// 头插法挂到链表</span>
+    ctx-&gt;cap_handle_list = new_list;
+
+    <span class="c-key">return</span> (IOT_CAP_HANDLE *)new_list-&gt;handle;
+}</code></pre>
+
+<p>例程里的标准写法（<code>caps_switch.c:121</code>）：</p>
+
+<pre><code>caps_switch_data_t *<span class="c-fn">caps_switch_initialize</span>(IOT_CTX *ctx, <span class="c-key">const char</span> *component,
+                                        <span class="c-key">void</span> *init_usr_cb, <span class="c-key">void</span> *usr_data)
+{
+    caps_data = malloc(<span class="c-key">sizeof</span>(caps_switch_data_t));
+    memset(caps_data, 0, <span class="c-key">sizeof</span>(caps_switch_data_t));
+
+    <span class="c-key">if</span> (ctx) {
+        caps_data-&gt;handle = st_cap_handle_init(ctx, component,
+                                caps_helper_switch.id,     <span class="c-cmt">// "switch"</span>
+                                caps_switch_init_cb, caps_data);
+    }
+    <span class="c-key">if</span> (caps_data-&gt;handle) {
+        st_cap_cmd_set_cb(caps_data-&gt;handle, caps_helper_switch.cmd_on.name,  caps_switch_cmd_on_cb,  caps_data);
+        st_cap_cmd_set_cb(caps_data-&gt;handle, caps_helper_switch.cmd_off.name, caps_switch_cmd_off_cb, caps_data);
+    }
+    <span class="c-key">return</span> caps_data;
+}</code></pre>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:150px">参数</th><th>含义</th><th style="width:200px">常见取值</th></tr></thead>
+<tbody>
+<tr><td><code>iot_ctx</code></td><td><code>st_conn_init()</code> 的返回值</td><td>全局 <code>iot_ctx</code></td></tr>
+<tr><td><code>component</code></td><td>组件名，主设备固定 <code>"main"</code></td><td><code>"main"</code> / <code>"monitor"</code></td></tr>
+<tr><td><code>capability</code></td><td>Capability 的 id，必须和 Device Profile 里一致</td><td><code>"switch"</code> / <code>"switchLevel"</code></td></tr>
+<tr><td><code>init_cb</code></td><td>连云成功、<code>iot_cap_call_init_cb()</code> 被调时触发</td><td>一般是上报一次初始值</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="callout info">
+  <div class="ttl">init_cb 的时机值得单独说</div>
+  <p>
+    <code>iot_cap_call_init_cb()</code> 在 <code>iot_main.c:589</code> 被调用 —— 就在状态机切到
+    <code>IOT_STATE_CLOUD_CONNECTED</code> 之后、<code>status_cb</code> 之前。
+    所以例程里 <code>caps_switch_init_cb</code> 内部调 <code>attr_switch_send()</code>，
+    就实现了「一连上云就把当前状态同步一次」。
+    <br><br>
+    注意：<b>这个回调是每次重连都会触发的</b>，不是只在上电时触发一次。
+    如果你的设备频繁掉线重连，这里会反复上报初始值，占配额。
+  </p>
+</div>
+
+<!-- ===== 3 ===== -->
+<h2 class="sec" id="macro"><span class="num">03</span>写法 A：V1 宏</h2>
+
+<p>最常用的写法。一行完成创建、发送、释放三步。</p>
+
+<pre><code><span class="c-cmt">/* st_dev.h:373 */</span>
+<span class="c-pre">#define ST_CAP_SEND_ATTR_STRING(cap_handle, attribute, value_string, unit, data, output_request_id) \
+    {                                                                                               \
+        IOT_EVENT *attr = NULL;                                                                     \
+        iot_cap_val_t value;                                                                        \
+                                                                                                    \
+        value.type = IOT_CAP_VAL_TYPE_STRING;                                                       \
+        value.string = value_string;                                                                \
+        attr = st_cap_create_attr(cap_handle, attribute, &amp;value, unit, data);                       \
+        if (attr != NULL) {                                                                         \
+            output_request_id = st_cap_send_attr(&amp;attr, 1);                                         \
+            st_cap_free_attr(attr);                                                                 \
+        }                                                                                           \
+    }</span></code></pre>
+
+<p>六个参数，最后一个既是入参也是出参：</p>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:120px">参数</th><th style="width:90px">方向</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><code>cap_handle</code></td><td>入</td><td><code>st_cap_handle_init()</code> 的返回值</td></tr>
+<tr><td><code>attribute</code></td><td>入</td><td>属性名，如 <code>"switch"</code>、<code>"level"</code></td></tr>
+<tr><td><code>value_xxx</code></td><td>入</td><td>值，类型随宏而定</td></tr>
+<tr><td><code>unit</code></td><td>入</td><td>单位字符串，没有就 <code>NULL</code></td></tr>
+<tr><td><code>data</code></td><td>入</td><td>附加 JSON 数据，没有就 <code>NULL</code></td></tr>
+<tr><td><code>output_request_id</code></td><td><b>出</b></td><td>接收返回值，必须是左值 <code>int</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 class="sub" id="macro-table">3.1 五个宏全表</h3>
+
+<p><code>st_dev.h:341-456</code> 里全部就这 5 对（CREATE + SEND）：</p>
+
+<div class="tw">
+<table>
+<thead><tr><th style="width:290px">宏</th><th style="width:180px">值类型枚举</th><th>value 实参</th></tr></thead>
+<tbody>
+<tr>
+  <td><code>ST_CAP_SEND_ATTR_STRING</code></td>
+  <td><code>IOT_CAP_VAL_TYPE_STRING</code></td>
+  <td><code>const char *</code></td>
+</tr>
+<tr>
+  <td><code>ST_CAP_SEND_ATTR_NUMBER</code></td>
+  <td><code>IOT_CAP_VAL_TYPE_NUMBER</code></td>
+  <td><code>double</code></td>
+</tr>
+<tr>
+  <td><code>ST_CAP_SEND_ATTR_BOOLEAN</code></td>
+  <td><code>IOT_CAP_VAL_TYPE_BOOLEAN</code></td>
+  <td><code>bool</code></td>
+</tr>
+<tr>
+  <td><code>ST_CAP_SEND_ATTR_STRINGS_ARRAY</code></td>
+  <td><code>IOT_CAP_VAL_TYPE_STR_ARRAY</code></td>
+  <td><code>char **</code> + <code>uint8_t array_num</code><br><span class="small">比别的多一个参数，共 7 个</span></td>
+</tr>
+<tr>
+  <td><code>ST_CAP_SEND_ATTR_OBJECT</code></td>
+  <td><code>IOT_CAP_VAL_TYPE_JSON_OBJECT</code></td>
+  <td><code>const char *</code>（必须是合法 JSON 字符串）</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p>每个 SEND 都有对应的 CREATE 版本，只创建不发送，供写法 B 使用：</p>
+
+<pre><code>ST_CAP_CREATE_ATTR_STRING        (handle, attr, value, unit, data, output_attr)
+ST_CAP_CREATE_ATTR_NUMBER        (handle, attr, value, unit, data, output_attr)
+ST_CAP_CREATE_ATTR_BOOLEAN       (handle, attr, value, unit, data, output_attr)
+ST_CAP_CREATE_ATTR_STRINGS_ARRAY (handle, attr, arr, num, unit, data, output_attr)
+ST_CAP_CREATE_ATTR_OBJECT        (handle, attr, json, unit, data, output_attr)</code></pre>
+
+<h4>五个实际示例</h4>
+
+<pre><code><span class="c-cmt">/* ① STRING —— 枚举型属性，switch 只有 "on" / "off" */</span>
+<span class="c-key">int</span> seq;
+ST_CAP_SEND_ATTR_STRING(h_switch, <span class="c-str">"switch"</span>, <span class="c-str">"on"</span>, NULL, NULL, seq);
+
+<span class="c-cmt">/* ② NUMBER —— 带单位 */</span>
+ST_CAP_SEND_ATTR_NUMBER(h_temp, <span class="c-str">"temperature"</span>, <span class="c-num">37.5</span>, <span class="c-str">"C"</span>, NULL, seq);
+
+<span class="c-cmt">/* ③ BOOLEAN */</span>
+ST_CAP_SEND_ATTR_BOOLEAN(h_fw, <span class="c-str">"updateAvailable"</span>, <span class="c-key">true</span>, NULL, NULL, seq);
+
+<span class="c-cmt">/* ④ STRINGS_ARRAY —— 注意多一个 num 参数，放在数组后面 */</span>
+<span class="c-key">char</span> *sounds[<span class="c-num">2</span>] = {<span class="c-str">"noSound"</span>, <span class="c-str">"snoring"</span>};
+ST_CAP_SEND_ATTR_STRINGS_ARRAY(h_sound, <span class="c-str">"supportedSoundTypes"</span>, sounds, <span class="c-num">2</span>, NULL, NULL, seq);
+
+<span class="c-cmt">/* ⑤ OBJECT —— 字符串必须是合法 JSON，内部会 JSON_PARSE */</span>
+ST_CAP_SEND_ATTR_OBJECT(h_level, <span class="c-str">"levelRange"</span>,
+    <span class="c-str">"{\"minimum\":0,\"maximum\":100,\"step\":2}"</span>, NULL, NULL, seq);</code></pre>
+
+<h3 class="sub" id="macro-missing">3.2 没有 INTEGER 宏</h3>
+
+<p>
+  <code>iot_cap_val_t</code> 支持 <code>IOT_CAP_VAL_TYPE_INTEGER</code>（<code>st_dev.h:70</code>），
+  但宏家族没包它。要发整型只能手写三件套：
+</p>
+
+<pre><code>iot_cap_val_t v;
+memset(&amp;v, 0, <span class="c-key">sizeof</span>(v));
+v.type    = IOT_CAP_VAL_TYPE_INTEGER;
+v.integer = <span class="c-num">42</span>;
+
+IOT_EVENT *e = st_cap_create_attr(h, <span class="c-str">"level"</span>, &amp;v, NULL, NULL);
+<span class="c-key">if</span> (e) {
+    <span class="c-key">int</span> ret = st_cap_send_attr(&amp;e, <span class="c-num">1</span>);
+    st_cap_free_attr(e);
+}</code></pre>
+
+<div class="callout warn">
+  <div class="ttl">integer 不在 union 里</div>
+  <p>
+    看 <code>st_dev.h:90-102</code> 的结构：
+  </p>
+<pre><code><span class="c-key">typedef struct</span> {
+    iot_cap_val_type_t type;
+    uint8_t str_num;
+    <span class="c-key">int</span> integer;        <span class="c-cmt">// ← 在 union 外面</span>
+    <span class="c-key">union</span> {
+        <span class="c-key">double</span> number;
+        <span class="c-key">char</span>  *string;
+        <span class="c-key">char</span> **strings;
+        <span class="c-key">char</span>  *json_object;
+        <span class="c-key">bool</span>   boolean;
+    };
+} iot_cap_val_t;</code></pre>
+  <p>
+    <code>integer</code> 和 <code>number</code> 不共用内存。写 <code>v.number = 42</code>
+    然后 <code>v.type = INTEGER</code>，读到的 <code>integer</code> 是垃圾值。
+  </p>
+</div>
+
+<!-- ===== 4 ===== -->
+<h2 class="sec" id="batch"><span class="num">04</span>写法 B：多属性合并成一条报文</h2>
+
+<p>
+  <code>st_cap_send_attr</code> 的第二个参数就是事件个数，所以一次可以发多个属性。
+  这直接影响配额消耗 —— <b>10 个属性合并发 1 次，和发 10 次，配额消耗差 10 倍</b>。
+</p>
+
+<pre><code>IOT_EVENT *events[<span class="c-num">3</span>] = {0};
+iot_cap_val_t v1, v2, v3;
+<span class="c-key">int</span> ret;
+
+memset(&amp;v1, <span class="c-num">0</span>, <span class="c-key">sizeof</span>(v1));
+v1.type   = IOT_CAP_VAL_TYPE_STRING;
+v1.string = <span class="c-str">"on"</span>;
+
+memset(&amp;v2, <span class="c-num">0</span>, <span class="c-key">sizeof</span>(v2));
+v2.type   = IOT_CAP_VAL_TYPE_NUMBER;
+v2.number = <span class="c-num">80.0</span>;
+
+memset(&amp;v3, <span class="c-num">0</span>, <span class="c-key">sizeof</span>(v3));
+v3.type   = IOT_CAP_VAL_TYPE_NUMBER;
+v3.number = <span class="c-num">2700</span>;
+
+events[<span class="c-num">0</span>] = st_cap_create_attr(h_switch,    <span class="c-str">"switch"</span>,           &amp;v1, NULL,   NULL);
+events[<span class="c-num">1</span>] = st_cap_create_attr(h_level,     <span class="c-str">"level"</span>,            &amp;v2, <span class="c-str">"%"</span>,    NULL);
+events[<span class="c-num">2</span>] = st_cap_create_attr(h_colortemp, <span class="c-str">"colorTemperature"</span>, &amp;v3, <span class="c-str">"K"</span>,    NULL);
+
+ret = st_cap_send_attr(events, <span class="c-num">3</span>);
+
+<span class="c-cmt">/* 三个都要释放，即使 send 失败 */</span>
+<span class="c-key">for</span> (<span class="c-key">int</span> i = <span class="c-num">0</span>; i &lt; <span class="c-num">3</span>; i++) {
+    <span class="c-key">if</span> (events[i]) st_cap_free_attr(events[i]);
+}</code></pre>
+
+<div class="callout danger">
+  <div class="ttl">三个必须遵守的约束</div>
+  <p>
+    <b>① 所有 event 必须来自同一个 ctx。</b>
+    <code>iot_capability.c:738-743</code> 逐个校验 <code>ctx != evt_data[i]-&gt;ref_cap-&gt;ctx</code>，
+    不一致直接 <code>IOT_ERROR_BAD_REQ</code>。主设备和子设备的属性不能混在一次调用里。
+  </p>
+  <p>
+    <b>② 创建失败要检查。</b> <code>st_cap_create_attr</code> 返回 <code>NULL</code> 时
+    对应槽位是空的，直接传给 <code>st_cap_send_attr</code> 会在 739 行被拦下，整批都发不出去。
+  </p>
+  <p>
+    <b>③ 每个都要 free。</b> <code>st_cap_send_attr</code> 不会替你释放，
+    它只是把数据序列化进 payload。漏一个就是一组泄漏。
+  </p>
+</div>
+
+<p>
+  同一批次里如果有重复属性名，只有<b>第一个</b>会真正进入 payload。
+  <code>_iot_cap_set_updating()</code>（<code>iot_capability.c:602-627</code>）里有一句
+  「keep the first sent value」，但 payload 构造阶段是每个都加的 —— 这点在下面第 9 节细说。
+</p>
+
+<!-- ===== 5 ===== -->
+<h2 class="sec" id="v2"><span class="num">05</span>写法 C：V2 扁平 API</h2>
+
+<p>
+  <code>st_cap_send_attr_v2()</code>（<code>iot_capability.c:2126</code>）是后来加的，
+  参数结构完全不同 —— <b>不要 handle，只要 <code>IOT_CTX</code></b>。
+</p>
+
+<pre><code><span class="c-cmt">/* st_caps.h:80-93 */</span>
+<span class="c-key">typedef struct</span> {
+    st_component_type component_type;      <span class="c-cmt">// ST_COMPONENT_DEFULAT / ST_COMPONENT_CUSTOM</span>
+    <span class="c-key">char</span> *custom_component_name;           <span class="c-cmt">// component_type 为 CUSTOM 时用</span>
+    st_attr_type      attr_type;           <span class="c-cmt">// ST_ATTR_CUSTOM（目前只有这一种）</span>
+    <span class="c-key">char</span> *custom_cap_name;
+    <span class="c-key">char</span> *custom_attr_name;
+    st_data value;                         <span class="c-cmt">// 注意是 st_data 不是 iot_cap_val_t</span>
+    <span class="c-key">char</span> *unit;
+    <span class="c-key">char</span> *data;
+    <span class="c-key">bool</span>  support_history;                 <span class="c-cmt">// 对应 displayed</span>
+    <span class="c-key">bool</span>  state_change;
+    <span class="c-key">char</span> *related_command_id;
+} st_attr_data;</code></pre>
+
+<p>用法：</p>
+
+<pre><code><span class="c-cmt">/* st_data 的 union 定义在 st_caps.h:58-68 */</span>
+st_attr_data a = {
+    .component_type   = ST_COMPONENT_DEFULAT,
+    .attr_type        = ST_ATTR_CUSTOM,
+    .custom_cap_name  = <span class="c-str">"switch"</span>,
+    .custom_attr_name = <span class="c-str">"switch"</span>,
+    .value = {
+        .data_type  = ST_DATA_TYPE_STRING,
+        .data.string = <span class="c-str">"on"</span>,
+    },
+    .unit = NULL,
+    .data = NULL,
+    .support_history = <span class="c-key">true</span>,
+    .state_change    = <span class="c-key">false</span>,
+};
+
+st_attr_data *list[] = { &amp;a };
+<span class="c-key">int</span> ret = st_cap_send_attr_v2(iot_ctx, list, <span class="c-num">1</span>);</code></pre>
+
+<div class="tw">
+<table>
+<thead><tr><th style="width:170px">对比项</th><th>V1（st_cap_send_attr）</th><th>V2（st_cap_send_attr_v2）</th></tr></thead>
+<tbody>
+<tr><td>需要 handle</td><td><span class="b b-req">需要</span> <code>IOT_CAP_HANDLE *</code></td><td><span class="b b-yes">不需要</span>，只要 <code>IOT_CTX *</code></td></tr>
+<tr><td>值结构</td><td><code>iot_cap_val_t</code></td><td><code>st_data</code>（字段名不同）</td></tr>
+<tr><td>属性去重</td><td><span class="b b-yes">支持</span>（ATTR_CACHE）</td><td><span class="b b-no">不支持</span>，每次都发</td></tr>
+<tr><td>内存管理</td><td>手动 create / free</td><td>栈上结构体直接传，无需释放</td></tr>
+<tr><td>子设备</td><td>用 <code>st_child_dev_cap_handle_init</code></td><td>不支持</td></tr>
+<tr><td>sequenceNumber</td><td>只在真正发送时消耗</td><td>进函数就消耗</td></tr>
+<tr><td>返回失败通知</td><td>有 <code>IOT_NOTI_TYPE_SEND_SUCCESS/FAILED</code></td><td>无回调，收不到</td></tr>
+<tr><td>适用场景</td><td>常规上报</td><td>临时脚本、不关心去重和回执</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="callout warn">
+  <div class="ttl">V2 有个容易踩的坑</div>
+  <p>
+    <code>st_cap_send_attr_v2</code> 在拼接 payload 之前就无条件消耗了一个
+    <code>event_sequence_num</code>（<code>iot_capability.c:2148-2151</code>），
+    而且 <code>_iot_make_evt_data_v2</code> 里 <code>ST_DATA_TYPE_JSON_OBJECT</code>
+    和 <code>ST_DATA_TYPE_JSON_ARRAY</code> 两个 case 是 <b>空的（break 直接跳出）</b>
+    （<code>iot_capability.c:2067-2070</code>）——
+    传这两种类型出去，payload 里会<b>根本没有 value 字段</b>，服务端会判 malformed。
+    只有 <code>RAW_JSON</code> 能正确输出 JSON 对象。
+  </p>
+</div>
+
+<!-- ===== 6 ===== -->
+<h2 class="sec" id="chain"><span class="num">06</span>底层链路逐层拆</h2>
+
+<p>以 <code>ST_CAP_SEND_ATTR_STRING(h, "switch", "on", NULL, NULL, seq)</code> 为例，走完的七层：</p>
+
+<div class="chain">
+  <div class="node">
+    <div class="hd">宏展开 → 创建事件对象</div>
+    <div class="loc">st_dev.h:373 → iot_capability.c:167</div>
+    <div class="desc">
+      <code>st_cap_create_attr()</code> 转手调 <code>st_cap_create_attr_with_option(..., NULL)</code>（173 行）。
+    </div>
+  </div>
+  <div class="node">
+    <div class="hd">分配并深拷贝值</div>
+    <div class="loc">iot_capability.c:72 <code>_iot_cap_create_attr()</code></div>
+    <div class="desc">
+      <code>malloc(iot_cap_evt_data_t)</code> 后按 <code>value-&gt;type</code> 分支：
+      <code>STRING</code> → <code>iot_os_strdup</code>；<code>STR_ARRAY</code> → 先 malloc 指针数组，再逐个 strdup；
+      <code>JSON_OBJECT</code> → strdup 整个 JSON 字符串。
+      <code>unit</code> 和 <code>data</code> 也各 strdup 一份。
+      <br><b>这一步之后，调用方的 buffer 就可以随意释放了。</b>
+    </div>
+  </div>
+  <div class="node">
+    <div class="hd">发送前三次校验</div>
+    <div class="loc">iot_capability.c:723-743</div>
+    <div class="desc">
+      ① <code>evt_data[0]-&gt;ref_cap-&gt;ctx</code> 非空；
+      ② <code>ctx-&gt;curr_state == IOT_STATE_CLOUD_CONNECTED</code> 且 <code>evt_mqttcli != NULL</code>；
+      ③ 所有 event 的 ctx 一致。
+      <br>任一不满足返回 <code>IOT_ERROR_INVALID_ARGS</code> 或 <code>IOT_ERROR_BAD_REQ</code>。
+    </div>
+  </div>
+  <div class="node">
+    <div class="hd">去重过滤 + 分配序号</div>
+    <div class="loc">iot_capability.c:756-786</div>
+    <div class="desc">
+      逐个调 <code>_iot_cap_attr_need_send()</code>，被过滤的跳过。
+      <b>只有在 <code>send_num == 0</code> 时（即发现第一个要发的）才消耗 sequence number</b>，
+      所以全被去重时序号不会白白跳过。
+      <br>全被过滤 → 返回 <code>0</code>，不 publish。
+    </div>
+  </div>
+  <div class="node">
+    <div class="hd">拼 JSON</div>
+    <div class="loc">iot_capability.c:769 → 1832 <code>_iot_make_evt_data()</code></div>
+    <div class="desc">
+      按 component / capability / attribute / value / unit / data / visibility / providerData
+      的顺序填字段。值类型分派在 1860-1883 行。
+      <code>INTEGER</code> 走的是一个<b>隐藏分支</b>：1862 行
+      <code>else if (type == INTEGER)</code> 用 <code>JSON_ADD_NUMBER</code> 输出，不是整数格式。
+    </div>
+  </div>
+  <div class="node">
+    <div class="hd">序列化 + publish</div>
+    <div class="loc">iot_capability.c:788-814</div>
+    <div class="desc">
+      默认 <code>JSON_PRINT</code> 出字符串；开了 <code>STDK_IOT_CORE_SERIALIZE_CBOR</code> 则转 CBOR 二进制。
+      然后 <code>msg.qos = st_mqtt_qos1</code>，<code>retained = false</code>，
+      topic 用主设备或子设备各自的 <code>mqtt_event_topic</code>，
+      调 <code>iot_mqtt_publish_async()</code>。
+    </div>
+  </div>
+  <div class="node">
+    <div class="hd">限流检查 + 记录时间戳</div>
+    <div class="loc">iot_api.c:124-146</div>
+    <div class="desc">
+      <code>if (ctx-&gt;rate_limit || !iot_check_publish_rate_limit(ctx))</code> → 返回
+      <code>IOT_ERROR_MQTT_RATE_LIMIT</code>。
+      publish 成功后才 <code>iot_record_publish_timestamp(ctx)</code>。
+      <br>被限流的那次<b>不占窗口，但也不会重试</b>。
+    </div>
+  </div>
+</div>
+
+<p>publish 成功后再补两件事（<code>iot_capability.c:816-820</code>）：</p>
+
+<div class="kv">
+  <div class="row"><div class="k">标记 UPDATING</div><div class="v"><code>_iot_cap_set_updating(evt_data, evt_num, ret)</code>，把本次发出的属性缓存节点标为 in-flight，绑定 <code>chunk_id = ret</code></div></div>
+  <div class="row"><div class="k">打日志</div><div class="v"><code>IOT_INFO("publish event, topic : %s, chunk id: %d, payload :\n%s", ...)</code> —— 串口里能直接看到完整 payload</div></div>
+</div>
+
+<!-- ===== 7 ===== -->
+<h2 class="sec" id="payload"><span class="num">07</span>报文结构逐字段</h2>
+
+<p>单个事件由 <code>_iot_make_evt_data()</code> 构造，字段顺序如下：</p>
+
+<pre><code>{
+  <span class="c-str">"commandId"</span>:    <span class="c-str">"a1b2c3..."</span>,        <span class="c-cmt">// 仅 create_attr_with_id 传了才有</span>
+  <span class="c-str">"component"</span>:    <span class="c-str">"main"</span>,
+  <span class="c-str">"capability"</span>:   <span class="c-str">"switch"</span>,
+  <span class="c-str">"attribute"</span>:    <span class="c-str">"switch"</span>,
+  <span class="c-str">"value"</span>:        <span class="c-str">"on"</span>,
+  <span class="c-str">"unit"</span>:         <span class="c-str">"C"</span>,                <span class="c-cmt">// 仅传了 unit 才有</span>
+  <span class="c-str">"data"</span>:         { },                 <span class="c-cmt">// 仅传了 data 才有，会被 JSON_PARSE</span>
+  <span class="c-str">"visibility"</span>:   { <span class="c-str">"displayed"</span>: <span class="c-key">false</span> }, <span class="c-cmt">// 仅设了 options.displayed 才有</span>
+  <span class="c-str">"providerData"</span>: {
+    <span class="c-str">"sequenceNumber"</span>: <span class="c-num">17</span>,
+    <span class="c-str">"timestamp"</span>:      <span class="c-str">"1764768000000"</span>,
+    <span class="c-str">"stateChange"</span>:    <span class="c-str">"Y"</span>          <span class="c-cmt">// 仅强制状态变更时才有</span>
+  }
+}</code></pre>
+
+<div class="tw">
+<table>
+<thead><tr><th style="width:150px">字段</th><th style="width:110px">必现</th><th>来源与规则</th></tr></thead>
+<tbody>
+<tr><td><code>component</code></td><td><span class="b b-req">必现</span></td><td><code>ref_cap-&gt;component</code>，即 <code>st_cap_handle_init</code> 的第二个参数</td></tr>
+<tr><td><code>capability</code></td><td><span class="b b-req">必现</span></td><td><code>ref_cap-&gt;capability</code>，即 handle 初始化时的 capability id</td></tr>
+<tr><td><code>attribute</code></td><td><span class="b b-req">必现</span></td><td><code>evt_data-&gt;evt_type</code>，即 <code>st_cap_create_attr</code> 的属性名</td></tr>
+<tr><td><code>value</code></td><td><span class="b b-req">必现</span></td><td>按类型输出：STRING→字符串，NUMBER/INTEGER→数字，BOOLEAN→true/false，STR_ARRAY→字符串数组，JSON_OBJECT→内联对象</td></tr>
+<tr><td><code>unit</code></td><td><span class="b b-opt">可选</span></td><td>传 <code>NULL</code> 则整个字段不出现</td></tr>
+<tr><td><code>data</code></td><td><span class="b b-opt">可选</span></td><td>会被 <code>JSON_PARSE</code>，<b>必须是合法 JSON</b>，否则 <code>evt_subdata</code> 为 NULL，字段被忽略</td></tr>
+<tr><td><code>visibility.displayed</code></td><td><span class="b b-opt">可选</span></td><td>只在 <code>options.displayed != NULL</code> 时出现</td></tr>
+<tr><td><code>commandId</code></td><td><span class="b b-opt">可选</span></td><td>只在 <code>st_cap_create_attr_with_id()</code> 传了才有</td></tr>
+<tr><td><code>providerData.sequenceNumber</code></td><td><span class="b b-req">必现</span></td><td><code>ctx-&gt;event_sequence_num</code>，0 ~ <code>MAX_SQNUM</code>(0x7FFFFFFF)</td></tr>
+<tr><td><code>providerData.timestamp</code></td><td><span class="b b-opt">可选</span></td><td><code>iot_get_time_in_ms()</code> 失败时只打 WARN，字段不出现</td></tr>
+<tr><td><code>providerData.stateChange</code></td><td><span class="b b-opt">可选</span></td><td>固定字符串 <code>"Y"</code>，只在 <code>options.state_change</code> 为真时出现</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>外面再包一层，然后整体发出去：</p>
+
+<pre><code>{
+  <span class="c-str">"deviceEvents"</span>: [ { ... }, { ... } ]
+}</code></pre>
+
+<div class="callout info">
+  <div class="ttl">sequenceNumber 和 chunk id 是两个东西</div>
+  <p>
+    <b>sequenceNumber</b>：写在 <code>providerData</code> 里，跟着报文进云端，同一个 ctx 内单调递增，
+    每次 publish 只 +1（不管这一批里有几个属性）。
+    <br><br>
+    <b>chunk id</b>：<code>st_cap_send_attr</code> 的<b>返回值</b>，由 MQTT 层生成，
+    <code>st_dev.h:549-550</code> 的注释明确写了
+    <i>「the request id is generated by the MQTT layer and is not a monotonically increasing sequence number」</i>。
+    它只用于把异步回执（<code>IOT_NOTI_TYPE_SEND_SUCCESS</code>）和这次发送对上。
+  </p>
+</div>
+
+<!-- ===== 8 ===== -->
+<h2 class="sec" id="ret"><span class="num">08</span>返回值三重语义</h2>
+
+<p>这是最容易误判的地方。<code>st_cap_send_attr</code> 的返回值有三种情况：</p>
+
+<div class="tw">
+<table>
+<thead><tr><th style="width:110px">返回值</th><th style="width:160px">含义</th><th>触发条件</th></tr></thead>
+<tbody>
+<tr>
+  <td><code>&gt; 0</code></td>
+  <td><span class="b b-yes">成功</span></td>
+  <td>publish 已提交，值是 chunk id（正数，用来匹配异步回执）</td>
+</tr>
+<tr>
+  <td><code>0</code></td>
+  <td><span class="b b-info">全部去重</span></td>
+  <td>开了 <code>ATTR_CACHE</code>，且本批所有属性值都与上次<b>已成功上报（SYNCED）</b>的值相同。一个字节都没发，<b>不是错误</b></td>
+</tr>
+<tr>
+  <td><code>&lt; 0</code></td>
+  <td><span class="b b-req">失败</span></td>
+  <td>见下表</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p>负数错误的完整清单：</p>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:280px">错误码</th><th style="width:100px">位置</th><th>原因</th></tr></thead>
+<tbody>
+<tr><td><code>IOT_ERROR_INVALID_ARGS</code></td><td>723 行</td><td>参数为空、<code>ref_cap</code> 或 <code>ctx</code> 为 NULL</td></tr>
+<tr><td><code>IOT_ERROR_BAD_REQ</code></td><td>731 行</td><td><b>云还没连上</b>（<code>curr_state != CLOUD_CONNECTED</code>）</td></tr>
+<tr><td><code>IOT_ERROR_BAD_REQ</code></td><td>741 行</td><td>批次内混用了不同的 ctx</td></tr>
+<tr><td><code>IOT_ERROR_BAD_REQ</code></td><td>774 行</td><td><code>_iot_make_evt_data</code> 失败（值类型异常）</td></tr>
+<tr><td><code>IOT_ERROR_BAD_REQ</code></td><td>799 行</td><td>序列化失败（payload 为 NULL）</td></tr>
+<tr><td><code>IOT_ERROR_MQTT_PUBLISH_FAIL</code></td><td>813 行</td><td>MQTT 层 publish 返回负值</td></tr>
+<tr><td><code>IOT_ERROR_MQTT_RATE_LIMIT</code></td><td><code>iot_api.c:132</code></td><td>被本地滑动窗口或云端惩罚拦下</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="callout danger">
+  <div class="ttl">最常见的误判</div>
+  <p>
+    例程里写 <code>if (sequence_no &lt; 0) printf("fail")</code>，这个判断是对的。
+    <br>但如果为了「判断有没有发出去」而写 <code>if (sequence_no == 0) 认为失败</code>，就错了 ——
+    0 只说明值没变化，本来就不需要发。
+  </p>
+  <p>
+    反过来说：<b>如果你没开 <code>CONFIG_STDK_IOT_CORE_SUPPORT_ATTR_CACHE</code>，
+    返回值永远不可能是 0</b>。因为 <code>_iot_cap_attr_need_send()</code> 的
+    <code>#else</code> 分支直接 <code>return true</code>（<code>iot_capability.c:667-670</code>）。
+  </p>
+</div>
+
+<!-- ===== 9 ===== -->
+<h2 class="sec" id="dedup"><span class="num">09</span>去重状态机</h2>
+
+<p>
+  <code>ATTR_CACHE</code> 不是简单的「上次发了什么就记住」，而是带状态的。
+  两个状态定义在 <code>iot_capability.h:96-99</code>：
+</p>
+
+<div class="diagram">
+<svg viewBox="0 0 880 300" width="100%" style="max-width:880px;display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="d1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#59636e"/>
+    </marker>
+    <marker id="d2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#1a7f37"/>
+    </marker>
+    <marker id="d3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#cf222e"/>
+    </marker>
+  </defs>
+
+  <!-- no cache node -->
+  <rect x="30" y="110" width="150" height="58" rx="8" fill="#f6f8fa" stroke="#d8dee4"/>
+  <text x="105" y="133" font-size="11.5" font-weight="600" fill="#59636e" text-anchor="middle" font-family="system-ui">无缓存节点</text>
+  <text x="105" y="152" font-size="10" fill="#818b98" text-anchor="middle" font-family="ui-monospace">首次上报</text>
+
+  <!-- send -->
+  <path d="M180 139 L262 139" stroke="#59636e" stroke-width="1.6" marker-end="url(#d1)"/>
+  <text x="221" y="131" font-size="10.5" fill="#59636e" text-anchor="middle" font-family="system-ui">send</text>
+
+  <!-- UPDATING -->
+  <rect x="262" y="110" width="170" height="58" rx="8" fill="#fff8c5" stroke="#f0d999"/>
+  <text x="347" y="133" font-size="12" font-weight="700" fill="#9a6700" text-anchor="middle" font-family="ui-monospace">UPDATING</text>
+  <text x="347" y="152" font-size="10" fill="#6b4c00" text-anchor="middle" font-family="system-ui">已发出，等 ACK</text>
+
+  <!-- ack success -->
+  <path d="M432 139 L524 139" stroke="#1a7f37" stroke-width="1.8" marker-end="url(#d2)"/>
+  <text x="478" y="131" font-size="10" fill="#1a7f37" text-anchor="middle" font-family="system-ui">ACK</text>
+  <text x="478" y="155" font-size="9.5" fill="#1a7f37" text-anchor="middle" font-family="ui-monospace">SUCCESS</text>
+
+  <!-- SYNCED -->
+  <rect x="524" y="110" width="170" height="58" rx="8" fill="#dafbe1" stroke="#a7e3b8"/>
+  <text x="609" y="133" font-size="12" font-weight="700" fill="#0f5323" text-anchor="middle" font-family="ui-monospace">SYNCED</text>
+  <text x="609" y="152" font-size="10" fill="#0f5323" text-anchor="middle" font-family="system-ui">云端已确认</text>
+
+  <!-- dedup loop -->
+  <path d="M609 110 C609 62, 347 62, 347 104" stroke="#0969da" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#d1)"/>
+  <text x="478" y="52" font-size="10.5" fill="#0969da" text-anchor="middle" font-family="system-ui">再次 send 相同值 → 丢弃，返回 0</text>
+
+  <!-- ack fail -->
+  <path d="M347 168 C347 220, 220 220, 180 190" stroke="#cf222e" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#d3)"/>
+  <text x="300" y="212" font-size="10.5" fill="#cf222e" text-anchor="middle" font-family="system-ui">ACK FAILED / 被新 chunk 覆盖</text>
+  <text x="300" y="228" font-size="9.5" fill="#cf222e" text-anchor="middle" font-family="system-ui">保持 UPDATING → 下次相同值仍会发</text>
+
+  <!-- title -->
+  <text x="30" y="34" font-size="12" font-weight="700" fill="#1f2328" font-family="system-ui">每个属性名对应一个缓存节点，状态决定「相同值要不要再发」</text>
+  <text x="30" y="52" font-size="10.5" fill="#818b98" font-family="system-ui">iot_capability.h:96-129 · iot_capability.c:537-548</text>
+</svg>
+</div>
+
+<p>核心判断只有一行（<code>iot_capability.c:541-548</code>）：</p>
+
+<pre><code><span class="c-key">static bool</span> <span class="c-fn">_iot_cap_attr_need_send</span>(iot_cap_evt_data_t *evt_data)
+{
+    <span class="c-key">if</span> (evt_data-&gt;options.state_change) {
+        <span class="c-key">return true</span>;                                            <span class="c-cmt">// 强制位，永远发</span>
+    }
+
+    last = _iot_cap_find_last_val(evt_data-&gt;ref_cap, evt_data-&gt;evt_type);
+    <span class="c-key">return</span> !(last != NULL &amp;&amp;
+             last-&gt;state == IOT_CAP_ATTR_STATE_SYNCED &amp;&amp;   <span class="c-cmt">// 必须 SYNCED</span>
+             _iot_cap_val_equal(&amp;last-&gt;value, &amp;evt_data-&gt;evt_value));
+}</code></pre>
+
+<p><b>关键点：只有 <code>SYNCED</code> 才去重。</b> <code>UPDATING</code> 状态的节点直接放过，所以：</p>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:220px">场景</th><th style="width:120px">结果</th><th>原因</th></tr></thead>
+<tbody>
+<tr><td>连发两次 "on"，第二次时第一次还没收到 ACK</td><td><span class="b b-req">两次都发</span></td><td>节点是 UPDATING，不去重</td></tr>
+<tr><td>连发两次 "on"，第一次已收到 ACK</td><td><span class="b b-info">第二次被吞</span></td><td>节点是 SYNCED，值相同</td></tr>
+<tr><td>连发两次 "on"，第一次 ACK 失败</td><td><span class="b b-req">两次都发</span></td><td>失败后节点留在 UPDATING</td></tr>
+<tr><td>连发 "on" → "off" → "on"</td><td><span class="b b-yes">三次都发</span></td><td>值一直在变</td></tr>
+<tr><td>第二次时被更新的一次发送覆盖（chunk id 变了）</td><td><span class="b b-req">都会发</span></td><td>旧 chunk 的回执对不上，节点仍是 UPDATING</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>
+  状态迁移发生在 ACK 回调里（<code>iot_capability.c:687-708</code>）：
+</p>
+
+<pre><code><span class="c-key">static void</span> <span class="c-fn">_iot_mqtt_send_attr_callback</span>(<span class="c-key">int</span> chunk_id, st_mqtt_publish_result result, <span class="c-key">void</span> *usr_data)
+{
+    <span class="c-key">if</span> (result == ST_MQTT_PUBLISH_RESULT_SUCCESS) {
+        noti_data.type = IOT_NOTI_TYPE_SEND_SUCCESS;
+        noti_data.raw.send_success.success_request_id = chunk_id;
+        _iot_cap_mark_chunk_synced(ctx, chunk_id);      <span class="c-cmt">// ← UPDATING → SYNCED</span>
+    } <span class="c-key">else</span> {
+        noti_data.type = IOT_NOTI_TYPE_SEND_FAILED;
+        noti_data.raw.send_fail.failed_request_id = chunk_id;   <span class="c-cmt">// ← 状态不动，留在 UPDATING</span>
+    }
+    iot_noti_send(ctx, &amp;noti_data);
+}</code></pre>
+
+<div class="callout ok">
+  <div class="ttl">这个回执你也能收到</div>
+  <p>
+    在 <code>st_conn_set_noti_cb()</code> 注册的回调里，
+    <code>noti_data-&gt;type</code> 会是 <code>IOT_NOTI_TYPE_SEND_SUCCESS</code> 或
+    <code>IOT_NOTI_TYPE_SEND_FAILED</code>，
+    <code>noti_data-&gt;raw.send_success.success_request_id</code> 就是当初 <code>st_cap_send_attr</code> 的返回值。
+    想确认「这次到底送到云上没有」，这是唯一的可靠途径。
+  </p>
+</div>
+
+<h4>同一批里有重名属性会怎样</h4>
+
+<p>
+  <code>_iot_cap_set_updating()</code>（602-627 行）里有一段注释
+  「if the same attribute appears more than once in this call, it was already marked for this publish: keep the first sent value」。
+  但要注意：<b>payload 构造阶段（756-778 行）没有去重</b>，每个 event 都会被加进数组。
+  所以同一批里传两个同名属性，<b>报文里会出现两条</b>，只是缓存层记住的是第一条。
+  服务端对重复 attribute 的处理没有明确定义，应当避免。
+</p>
+
+<!-- ===== 10 ===== -->
+<h2 class="sec" id="opts"><span class="num">10</span>五个可选参数</h2>
+
+<p>除了必填的 handle / attribute / value，还有五个可调项，分布在两个地方。</p>
+
+<h3 class="sub">10.1 宏参数里的 unit 和 data</h3>
+
+<div class="kv">
+  <div class="row">
+    <div class="k"><code>unit</code></div>
+    <div class="v">
+      单位字符串，会被 <code>iot_os_strdup</code>。传 <code>NULL</code> 则 payload 里不出现 <code>unit</code> 字段。
+      <br>常见值：<code>"C"</code> <code>"F"</code> <code>"%"</code> <code>"K"</code> <code>"ug/m3"</code>。
+      <br><span class="small">注意：如果 Capability 定义里 unit 是必填而你没传，服务端不一定会报错，但 App 显示会缺单位。</span>
+    </div>
+  </div>
+  <div class="row">
+    <div class="k"><code>data</code></div>
+    <div class="v">
+      附加 JSON，会被 <code>JSON_PARSE</code> 后内联进 <code>data</code> 字段。
+      <br><b>必须是合法 JSON</b>，比如 <code>"{\"reason\":\"timeout\"}"</code>。
+      传了非法 JSON 不会报错，只是这个字段被静默忽略（<code>evt_subdata</code> 为 NULL，<code>JSON_ADD_ITEM</code> 加了个 NULL）。
+    </div>
+  </div>
+</div>
+
+<h3 class="sub">10.2 <code>iot_cap_attr_option_t</code> 的三个字段</h3>
+
+<p>
+  <code>st_dev.h:107-111</code>。要传 option 必须用
+  <code>st_cap_create_attr_with_option()</code> 或 <code>st_cap_create_attr_with_id()</code>，
+  宏不支持。
+</p>
+
+<pre><code><span class="c-key">typedef struct</span> {
+    uint8_t state_change;   <span class="c-cmt">// 强制上报，绕过去重</span>
+    <span class="c-key">char</span>   *command_id;     <span class="c-cmt">// 关联的命令 ID，回执时带上</span>
+    <span class="c-key">bool</span>   *displayed;      <span class="c-cmt">// 指针！控制是否进历史记录</span>
+} iot_cap_attr_option_t;</code></pre>
+
+<div class="tw">
+<table>
+<thead><tr><th style="width:130px">字段</th><th style="width:90px">类型</th><th>作用</th></tr></thead>
+<tbody>
+<tr>
+  <td><code>state_change</code></td>
+  <td><code>uint8_t</code></td>
+  <td>
+    置 1 时 <code>providerData</code> 里会带 <code>"stateChange":"Y"</code>，
+    并且 <code>_iot_cap_attr_need_send()</code> 直接返回 true，<b>完全跳过去重</b>。
+    <br>按钮的 <code>push</code> 属性必须用它，否则第二次按不会被上报。
+  </td>
+</tr>
+<tr>
+  <td><code>command_id</code></td>
+  <td><code>char *</code></td>
+  <td>
+    把这次属性变更关联到某条命令，payload 里出现 <code>"commandId"</code> 字段。
+    <br>典型用法：收到 App 的 <code>setLevel</code> 命令后，把命令的 <code>cmd_data-&gt;command_id</code> 带回去，形成闭环。
+  </td>
+</tr>
+<tr>
+  <td><code>displayed</code></td>
+  <td><code>bool *</code></td>
+  <td>
+    <b>注意是指针</b>。指向 false 时，payload 出现
+    <code>"visibility":{"displayed":false}</code>，App 的历史记录页不显示这条。
+    <br>适合高频变化的原始数据（比如每 30 秒一次的传感器读数），避免刷屏。
+  </td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p>三个一起用的例子：</p>
+
+<pre><code><span class="c-key">bool</span> show_in_history = <span class="c-key">false</span>;
+iot_cap_attr_option_t opt = {0};
+opt.state_change = <span class="c-num">1</span>;
+opt.displayed    = &amp;show_in_history;
+opt.command_id   = cmd_data-&gt;command_id;      <span class="c-cmt">// 回填命令 ID</span>
+
+iot_cap_val_t v = { .type = IOT_CAP_VAL_TYPE_NUMBER, .number = <span class="c-num">37.5</span> };
+IOT_EVENT *e = st_cap_create_attr_with_option(h_temp, <span class="c-str">"temperature"</span>, &amp;v, <span class="c-str">"C"</span>, NULL, &amp;opt);
+<span class="c-key">if</span> (e) {
+    <span class="c-key">int</span> ret = st_cap_send_attr(&amp;e, <span class="c-num">1</span>);
+    st_cap_free_attr(e);
+}</code></pre>
+
+<div class="callout warn">
+  <div class="ttl"><code>displayed</code> 为什么是指针</div>
+  <p>
+    因为需要区分三态：<b>没设</b>（NULL，不输出 visibility 字段）、
+    <b>设成 false</b>、<b>设成 true</b>。如果用 <code>bool</code> 值，false 和「没设」就分不开了。
+    <br>这个 <code>bool</code> 必须是<b>调用期间有效</b>的地址 —— 传局部变量的地址没问题，
+    因为 <code>_iot_make_evt_data</code> 在 <code>st_cap_send_attr</code> 里同步读它，
+    但不要传已经出栈的地址。
+  </p>
+</div>
+
+<!-- ===== 11 ===== -->
+<h2 class="sec" id="topic"><span class="num">11</span>topic / QoS / CBOR</h2>
+
+<h3 class="sub">11.1 topic 拼接规则</h3>
+
+<p>
+  topic 在注册成功时一次性拼好，存在 <code>ctx-&gt;mqtt_event_topic</code> 里
+  （<code>iot_easysetup_st_mqtt.c:1184</code>）：
+</p>
+
+<pre><code>snprintf(ctx-&gt;mqtt_event_topic, IOT_TOPIC_SIZE, IOT_PUB_TOPIC_EVENT, ctx-&gt;iot_reg_data.deviceId);</code></pre>
+
+<p>宏定义有 CBOR 和非 CBOR 两套（<code>iot_internal.h:41-66</code>）：</p>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:140px">用途</th><th>JSON 模式</th><th>CBOR 模式</th></tr></thead>
+<tbody>
+<tr><td>属性上报</td><td><code>/v1/deviceEvents/{deviceId}</code></td><td><code>/v1/deviceEvents/{deviceId}/cbor</code></td></tr>
+<tr><td>命令订阅</td><td><code>/v1/commands/{deviceId}</code></td><td><code>/v1/commands/{deviceId}/cbor</code></td></tr>
+<tr><td>通知订阅</td><td><code>/v1/notifications/{deviceId}</code></td><td><code>/v1/notifications/{deviceId}/cbor</code></td></tr>
+<tr><td>健康上报</td><td><code>/v1/health</code></td><td><code>/v1/health/cbor</code></td></tr>
+<tr><td>注册</td><td><code>/v1/registrations</code></td><td><code>/v1/registrations/cbor</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p class="small">
+  <code>{deviceId}</code> 是云端注册后分配的 UUID，不是 serialNumber。
+  子设备用的是自己的 <code>child_dev-&gt;deviceId</code>。
+</p>
+
+<h3 class="sub">11.2 QoS</h3>
+
+<p>
+  <code>st_cap_send_attr</code> 里写死 <code>msg.qos = st_mqtt_qos1</code>（<code>iot_capability.c:801</code>），
+  <code>retained = false</code>。属性上报<b>不能</b>改成 QoS0 或 QoS2，没有配置项。
+</p>
+
+<p>
+  QoS1 意味着「至少一次」，所以理论上可能重复投递。云端靠 <code>sequenceNumber</code> 去重，
+  这也是为什么每次 publish 都要分配一个新的序号。
+</p>
+
+<h3 class="sub">11.3 CBOR</h3>
+
+<p>开了 <code>STDK_IOT_CORE_SERIALIZE_CBOR</code> 后：</p>
+
+<pre><code><span class="c-pre">#if defined(STDK_IOT_CORE_SERIALIZE_CBOR)</span>
+    iot_serialize_json2cbor(evt_root, (uint8_t **)&amp;msg.payload, (size_t *)&amp;msg.payloadlen);
+<span class="c-pre">#else</span>
+    msg.payload = JSON_PRINT(evt_root);
+    <span class="c-key">if</span> (msg.payload != NULL) {
+        msg.payloadlen = strlen(msg.payload);
+    }
+<span class="c-pre">#endif</span></code></pre>
+
+<div class="callout info">
+  <div class="ttl">CBOR 的实际影响</div>
+  <p>
+    <b>省带宽</b>：同样内容大约省 30~40% 字节。
+    <br><b>看不到明文</b>：串口 <code>IOT_INFO("publish event ...")</code> 打出来的是
+    <code>%s</code> 格式化二进制，会是一堆乱码。调试期建议先关 CBOR。
+    <br><b>topic 变了</b>：多一个 <code>/cbor</code> 后缀，云端按 topic 区分解析方式，不能只改一端。
+  </p>
+</div>
+
+<!-- ===== 12 ===== -->
+<h2 class="sec" id="child"><span class="num">12</span>子设备路径</h2>
+
+<p>
+  子设备的属性上报和主设备走同一套函数，区别只在 handle 的创建方式。
+</p>
+
+<pre><code><span class="c-cmt">/* 主设备 */</span>
+IOT_CAP_HANDLE *h = st_cap_handle_init(iot_ctx, <span class="c-str">"main"</span>, <span class="c-str">"switch"</span>, init_cb, usr);
+
+<span class="c-cmt">/* 子设备 */</span>
+IOT_CHILD_DEV child = st_get_child_dev(iot_ctx, mnId, serial_number);
+IOT_CAP_HANDLE *h2 = st_child_dev_cap_handle_init(child, <span class="c-str">"main"</span>, <span class="c-str">"switch"</span>, init_cb, usr);</code></pre>
+
+<p>
+  <code>st_child_dev_cap_handle_init()</code>（<code>iot_capability.c:318</code>）内部会把
+  <code>ref_cap-&gt;child_dev</code> 指向子设备，于是 <code>st_cap_send_attr</code> 在 803-807 行会走另一条分支：
+</p>
+
+<pre><code><span class="c-key">if</span> (child_dev) {
+    msg.topic = child_dev-&gt;mqtt_event_topic;     <span class="c-cmt">// 子设备自己的 deviceId</span>
+} <span class="c-key">else</span> {
+    msg.topic = ctx-&gt;mqtt_event_topic;            <span class="c-cmt">// 主设备</span>
+}</code></pre>
+
+<p>其余完全一样：同样的 <code>deviceEvents</code> 结构、同样的 QoS1、同样的去重缓存（缓存节点挂在各自的 handle 上，互不干扰）。</p>
+
+<div class="callout warn">
+  <div class="ttl">子设备的两个限制</div>
+  <p>
+    <b>① 不能混批。</b> 738-743 行校验所有 event 的 <code>ctx</code> 一致，
+    而 <code>child_dev-&gt;cap_handle_list</code> 虽然共享同一个 <code>ctx</code>，
+    但 <code>child_dev</code> 指针不同 —— 主设备和子设备的 event 混在一次调用里，
+    topic 只能取第一个 event 的，后面的会发错地方。
+    <br><br>
+    <b>② V2 API 不支持子设备。</b> <code>st_cap_send_attr_v2</code> 里固定用
+    <code>ctx-&gt;mqtt_event_topic</code>（2189 行），没有 child_dev 分支。
+  </p>
+</div>
+
+<!-- ===== 13 ===== -->
+<h2 class="sec" id="debug"><span class="num">13</span>故障排查</h2>
+
+<p>分三层看，从下往上排。</p>
+
+<h3 class="sub">13.1 第一层：返回值</h3>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:120px">返回</th><th style="width:280px">立刻检查</th><th>下一步</th></tr></thead>
+<tbody>
+<tr><td><code>0</code></td><td>是不是开了 ATTR_CACHE？值跟上一次一样吗？</td><td>正常，不用管；要强制发就加 <code>state_change</code></td></tr>
+<tr><td><code>IOT_ERROR_BAD_REQ</code></td><td>设备连上云了吗？串口有 <code>Device status 6</code> 吗？</td><td>等 <code>CLOUD_CONNECTED</code> 再发，或在 <code>init_cb</code> 里发</td></tr>
+<tr><td><code>IOT_ERROR_MQTT_RATE_LIMIT</code></td><td>最近一分钟发了几条？</td><td>合并批次、降低频率、开 <code>ATTR_CACHE</code></td></tr>
+<tr><td><code>IOT_ERROR_MQTT_PUBLISH_FAIL</code></td><td>MQTT 断了吗？</td><td>看 <code>iot_mqtt_publish_async</code> 的返回，可能 socket 已断</td></tr>
+<tr><td><code>IOT_ERROR_INVALID_ARGS</code></td><td>handle 是 NULL 吗？create 失败了吗？</td><td>检查 <code>st_cap_handle_init</code> 的返回值</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 class="sub">13.2 第二层：串口日志</h3>
+
+<p>成功上报时，<code>iot_capability.c:820</code> 会打完整 payload：</p>
+
+<pre><code>I (12345) iot_capability: publish event, topic : /v1/deviceEvents/xxxx-xxxx, chunk id: 3, payload :
+{"deviceEvents":[{"component":"main","capability":"switch","attribute":"switch","value":"on","providerData":{"sequenceNumber":1,"timestamp":"1764768000000"}}]}</code></pre>
+
+<p>拿这行日志核对三件事：</p>
+
+<div class="kv">
+  <div class="row"><div class="k">topic 里的 deviceId</div><div class="v">跟云端登记的设备 UUID 一致吗？不一致就是注册有问题</div></div>
+  <div class="row"><div class="k">capability / attribute 名</div><div class="v">必须和 Device Profile 里<b>逐字符</b>一致，大小写敏感</div></div>
+  <div class="row"><div class="k">value 的类型</div><div class="v">枚举值必须在 Capability 定义的枚举列表里，否则服务端拒收</div></div>
+</div>
+
+<p>被去重时的日志（<code>iot_capability.c:781</code>）：</p>
+
+<pre><code>I (12345) iot_capability: All 3 attribute(s) carry the value already synced, skip publishing</code></pre>
+
+<p>被限流时的日志（<code>iot_api.c:131</code>）：</p>
+
+<pre><code>W (12345) iot_api: Exceed rate limit. Can't send MQTT message for a while</code></pre>
+
+<h3 class="sub">13.3 第三层：服务端错误</h3>
+
+<p>
+  服务端拒收时会通过 MQTT 推一条 <code>error</code> 消息回来，格式在
+  <code>doc/Capability_Attribute_Update.md:373-411</code>。四类典型错误：
+</p>
+
+<div class="tw">
+<table>
+<thead><tr><th style="width:150px">错误码</th><th style="width:250px">含义</th><th>修法</th></tr></thead>
+<tbody>
+<tr>
+  <td><code>UnprocessableEntityError</code><br><span class="small">target: ...value</span></td>
+  <td>值超范围，如 <code>must have a maximum value of 100</code></td>
+  <td>查 Capability 的 min/max，代码里 clamp 一下</td>
+</tr>
+<tr>
+  <td><code>NotValidValue</code><br><span class="small">target: ...capability</span></td>
+  <td>Profile 里没这个 capability</td>
+  <td>去 Developer Workspace 补 Profile 并重新发布</td>
+</tr>
+<tr>
+  <td><code>UnprocessableEntityError</code><br><span class="small">target: ...value[0]</span></td>
+  <td>枚举值不在列表里，如 <code>does not have a value in the enumeration ["illumination"]</code></td>
+  <td>用 <code>caps_helper_xxx.attr_yyy.value_zzz</code> 常量，别手写字符串</td>
+</tr>
+<tr>
+  <td><code>regex pattern</code> 不匹配</td>
+  <td>时间格式必须是 ISO 8601 <code>YYYY-MM-DDTHH:mm:ss</code></td>
+  <td>用 <code>strftime</code> 生成，别手拼</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="callout mute">
+  <div class="ttl">服务端错误在哪看</div>
+  <p>
+    它通过 <code>/v1/notifications/{deviceId}</code> 推回来，
+    在 <code>iot_noti_cb</code> 里 <code>noti_data-&gt;type</code> 是 <code>IOT_NOTI_TYPE_COMMANDS</code> 之外的类型时打印。
+    例程的 <code>iot_noti_cb</code>（<code>main.c:242</code>）只处理了
+    <code>DEV_DELETED</code> / <code>RATE_LIMIT</code> / <code>RATE_LIMIT_RELEASED</code> / <code>PREFERENCE_UPDATED</code> 四种，
+    <b>服务端错误消息默认被忽略了</b>。要看到得自己加分支，或在串口开 DEBUG 级别看原始 MQTT 收包。
+  </p>
+</div>
+
+<!-- ===== 14 ===== -->
+<h2 class="sec" id="best"><span class="num">14</span>最佳实践清单</h2>
+
+<div class="kv">
+  <div class="row">
+    <div class="k">① 能合批就合批</div>
+    <div class="v">多属性用 <code>st_cap_send_attr(events, n)</code> 一次发。10 个属性合并 = 1 次配额，分开 = 10 次。</div>
+  </div>
+  <div class="row">
+    <div class="k">② 只在值变化时发</div>
+    <div class="v">开 <code>CONFIG_STDK_IOT_CORE_SUPPORT_ATTR_CACHE</code>，让库里帮你挡掉重复值。但记住只对 SYNCED 生效。</div>
+  </div>
+  <div class="row">
+    <div class="k">③ 枚举用 helper 常量</div>
+    <div class="v">写 <code>caps_helper_switch.attr_switch.value_on</code> 而不是 <code>"on"</code>。手写字符串是枚举校验失败的头号原因。</div>
+  </div>
+  <div class="row">
+    <div class="k">④ 按钮类属性加 state_change</div>
+    <div class="v">同一值需要重复上报的场景（按钮、报警触发），必须设 <code>options.state_change = 1</code>，否则第二次静默丢失。</div>
+  </div>
+  <div class="row">
+    <div class="k">⑤ 高频数据设 displayed=false</div>
+    <div class="v">传感器每 30 秒一报，不设 <code>displayed=false</code> 会把用户的历史记录页刷爆。</div>
+  </div>
+  <div class="row">
+    <div class="k">⑥ init_cb 里只发一次全量</div>
+    <div class="v">每次重连都会触发 <code>init_cb</code>，在里面把设备所有属性发一遍就够了，不要在别处再重复发。</div>
+  </div>
+  <div class="row">
+    <div class="k">⑦ 检查 create 的返回值</div>
+    <div class="v"><code>st_cap_create_attr</code> 可能返回 NULL（内存不足、值类型不支持），合批时一个 NULL 会让整批失败。</div>
+  </div>
+  <div class="row">
+    <div class="k">⑧ free 不漏</div>
+    <div class="v">每个 create 对应一个 free，放 <code>for</code> 循环里统一释放，别在错误分支里 return 掉。</div>
+  </div>
+  <div class="row">
+    <div class="k">⑨ 用 noti 回调确认送达</div>
+    <div class="v">要确知"云收到了"，监听 <code>IOT_NOTI_TYPE_SEND_SUCCESS/FAILED</code> 比看返回值更可靠 —— 返回值只代表 publish 已提交。</div>
+  </div>
+  <div class="row">
+    <div class="k">⑩ 调试期关 CBOR</div>
+    <div class="v">开了 CBOR 串口 payload 是乱码，排查字段问题会非常痛苦。</div>
+  </div>
+</div>
+
+<hr>
+
+<h3 class="sub">附：核心 API 一览</h3>
+
+<div class="tw">
+<table class="tight">
+<thead><tr><th style="width:380px">函数</th><th style="width:90px">位置</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>st_cap_handle_init()</code></td><td>iot_capability.c:298</td><td>创建 cap handle，挂到 ctx 链表</td></tr>
+<tr><td><code>st_child_dev_cap_handle_init()</code></td><td>318</td><td>为子设备创建 handle</td></tr>
+<tr><td><code>st_cap_create_attr()</code></td><td>167</td><td>创建事件，深拷贝值</td></tr>
+<tr><td><code>st_cap_create_attr_with_option()</code></td><td>173</td><td>带 state_change / displayed / commandId</td></tr>
+<tr><td><code>st_cap_create_attr_with_id()</code></td><td>58</td><td>带 command_id 的简化版</td></tr>
+<tr><td><code>st_cap_send_attr()</code></td><td>710</td><td>批量发送，返回 chunk id / 0 / 负数</td></tr>
+<tr><td><code>st_cap_send_attr_v2()</code></td><td>2126</td><td>扁平 API，不需 handle，无去重</td></tr>
+<tr><td><code>st_cap_free_attr()</code></td><td>230</td><td>释放五块内存</td></tr>
+<tr><td><code>st_cap_cmd_set_cb()</code></td><td>—</td><td>注册命令回调（下行）</td></tr>
+<tr><td><code>st_conn_set_noti_cb()</code></td><td>—</td><td>注册通知回调，含发送成功/失败</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="footer">
+  <p class="mb0">
+    基于 <code>st-device-sdk-c-ref</code>（commit <code>aeb7e050</code>，iot-core v2.4.2）逐行核对。
+    行号对应该 commit，升级后可能偏移。相关页面：
+    <code>docs/offline-diagnostics-deep-dive.html</code> ·
+    <code>docs/easysetup-wifi-update-vs-offline-diagnostics.html</code>
+  </p>
+</div>
+
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  var toc = document.getElementById('toc');
+  var links = Array.prototype.slice.call(toc.querySelectorAll('a'));
+  var valid = [];
+  links.forEach(function(l){
+    var id = l.getAttribute('href').slice(1);
+    var t = document.getElementById(id);
+    if (t) valid.push({l:l, t:t});
+  });
+
+  function onScroll(){
+    var y = window.scrollY + 120;
+    var idx = -1;
+    for (var i = 0; i < valid.length; i++){
+      if (valid[i].t.offsetTop <= y) idx = i;
+    }
+    links.forEach(function(l){ l.classList.remove('active'); });
+    if (idx >= 0) valid[idx].l.classList.add('active');
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+})();
+</script>
+</body>
+</html>
